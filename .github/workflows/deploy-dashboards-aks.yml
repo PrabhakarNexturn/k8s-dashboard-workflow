@@ -1,0 +1,35 @@
+name: Deploy Dashboards to AKS
+on:
+  push:
+    branches: [ main ]
+
+jobs:
+  deploy-aks:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Azure Login
+        uses: azure/login@v1
+        with:
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
+
+      - name: Set AKS kubeconfig
+        uses: azure/aks-set-context@v1
+        with:
+          resource-group: ${{ secrets.AZURE_RESOURCE_GROUP }}
+          cluster-name: ${{ secrets.AZURE_CLUSTER_NAME }}
+
+      - name: Install Helm & kubectl
+        run: |
+          curl -fsSL -o get_helm.sh https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3
+          chmod 700 get_helm.sh && ./get_helm.sh
+          sudo az aks install-cli
+
+      - name: Deploy Grafana (Helm) and dashboards
+        run: |
+          helm repo add grafana https://grafana.github.io/helm-charts
+          helm repo update
+          helm upgrade --install grafana grafana/grafana --namespace monitoring --create-namespace -f ./charts/grafana-values.yaml
+          kubectl apply -f k8s/dashboards/
